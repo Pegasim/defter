@@ -3,6 +3,7 @@
 Layout of the life folder (default data/private/life, outside git):
     calendar/*.ics      Takeout > Calendar
     mail/*.mbox         Takeout > Mail. Only headers and a 200-character snippet are kept, never whole bodies.
+    gmail/<address>/    written by `defter mail-sync` (defter.mail, IMAP), same limits. Use this or mbox, not both.
     contacts/*.vcf      Takeout > Contacts, or any vCard export
     whatsapp/*.txt|zip  WhatsApp "Export chat" files (without media)
     me.txt              optional, one per line: your WhatsApp display names and e-mail addresses
@@ -25,7 +26,7 @@ from email.utils import getaddresses, parsedate_to_datetime
 from pathlib import Path
 
 from cfv.ingest import Batch, drop_other_snapshots
-from cfv.sources import calendar_ics
+from cfv.sources import calendar_ics, gmail
 from cfv.sources.contacts import e164, whatsapp_jid
 from cfv.timeutil import DEFAULT_TZ
 
@@ -306,6 +307,8 @@ def ingest_life(conn, folder: Path) -> dict:
         stats["whatsapp"] = ingest_whatsapp(conn, folder / "whatsapp", me)
     if (folder / "mail").is_dir() and any((folder / "mail").glob("*.mbox")):
         stats["mail"] = ingest_mail(conn, folder / "mail", me)
+    if (folder / "gmail").is_dir() and any((folder / "gmail").glob("*/messages.jsonl")):
+        stats["gmail"] = gmail.ingest(conn, folder / "gmail")
     if (folder / "contacts").is_dir() and any((folder / "contacts").glob("*.vcf")):
         stats["contacts"] = ingest_contacts(conn, folder / "contacts")
     files = sorted((folder / "calendar").glob("*.ics")) if (folder / "calendar").is_dir() else []

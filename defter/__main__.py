@@ -9,6 +9,7 @@ from pathlib import Path
 from .changes import DeltaResult, delta
 from .maintenance import run
 from .life import unpack_takeout
+from .mail import sync as mail_sync
 from .recall import RecallResult, copy_vectors, embed, export_vectors, recall
 from .store import DEFAULT_DB, DEFAULT_LIFE, DEFAULT_VAULT, LookupResult, ReadResult, load_demo, lookup, read, refresh
 
@@ -109,11 +110,13 @@ def serve(db: Path):
 def main():
     parser = argparse.ArgumentParser(description="Defter: CFV timeline and second-brain memory")
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("load", "serve", "refresh", "embed", "copy-vectors", "export-vectors", "life-unpack", "recall", "read", "delta"):
+    for command in ("load", "serve", "refresh", "embed", "copy-vectors", "export-vectors", "life-unpack", "mail-sync", "recall", "read", "delta"):
         child = commands.add_parser(command)
         child.add_argument("--db", type=Path, default=DEFAULT_DB)
         if command == "export-vectors":
             child.add_argument("out", type=Path, help="New database file holding only the vectors")
+        if command == "mail-sync":
+            child.add_argument("--life", type=Path, default=DEFAULT_LIFE, help="Life folder (gmail/accounts)")
         if command == "life-unpack":
             child.add_argument("zips", type=Path, nargs="+", help="Google Takeout zip files")
             child.add_argument("--life", type=Path, default=DEFAULT_LIFE, help="Life folder to fill")
@@ -157,6 +160,10 @@ def main():
             refresh(args.db, args.vault, args.calendar, args.sessions, args.source_name, args.archive,
                     legacy=args.legacy, life=args.life)
             print(f"Refreshed CFV timeline at {args.db}")
+            return
+        if args.command == "mail-sync":
+            for label, outcome in mail_sync(args.life).items():
+                print(f"{label}: {outcome}")
             return
         if args.command == "life-unpack":
             print(f"Unpacked into {args.life}: {unpack_takeout(args.zips, args.life)}")
