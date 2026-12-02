@@ -76,9 +76,10 @@ class BoxTest(unittest.TestCase):
         self.assertFalse(is_locked(self.db))
         link = self.temporary / "current.sqlite"
         link.symlink_to(stub)
-        with self.assertRaises(ValueError) as caught:
+        with self.assertRaises(Exception) as caught:
             logged("recall", {}, lambda: recall(link, "weekly audits"), db=link)
         self.assertEqual(str(caught.exception), LOCKED_MESSAGE)
+        self.assertEqual(type(caught.exception).__name__, "ToolError")  # the one type whose text reaches the client
         link.unlink()
         link.symlink_to(self.db)  # unlock swaps the link; the same path now answers
         self.assertEqual(logged("recall", {}, lambda: recall(link, "weekly audits"), db=link)["evidence"][0]["path"],

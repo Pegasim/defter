@@ -23,6 +23,16 @@ INSTRUCTIONS = (
     "the question needs. If a tool says memory is locked, say so; never report that as absent from memory.")
 
 
+def _client_error(exc: Exception) -> Exception:
+    """The MCP framework shows a client only the text of its own ToolError; any other exception arrives as a bare
+    "Error executing tool". Outside a server (no mcp package) the exception stays as it is."""
+    try:
+        from mcp.server.mcpserver.exceptions import ToolError
+    except ImportError:
+        return exc
+    return ToolError(str(exc))
+
+
 def logged(tool: str, arguments: dict, call, db: Path | None = None):
     """Run a Defter tool; with DEFTER_QUERY_LOG set, append what was asked and returned to that JSON-lines file."""
     started = time.perf_counter()
@@ -32,6 +42,12 @@ def logged(tool: str, arguments: dict, call, db: Path | None = None):
         if db is not None and is_locked(db):
             raise ValueError(LOCKED_MESSAGE)
         result = call()
+    except ValueError as exc:  # an expected refusal (locked memory, bad dates): the client must see the text
+        entry["error"] = f"{type(exc).__name__}: {exc}"[:300]
+        shown = _client_error(exc)
+        if shown is exc:
+            raise
+        raise shown from exc
     except Exception as exc:
         entry["error"] = f"{type(exc).__name__}: {exc}"[:300]
         raise
