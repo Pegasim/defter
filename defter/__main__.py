@@ -138,6 +138,7 @@ def main():
             child.add_argument("out", type=Path, help="New placeholder database marked as locked")
         if command == "export-box":
             child.add_argument("out", type=Path, help="New file: notes and chats only, no personal life data")
+            child.add_argument("--with-life", action="store_true", help="Keep mail, WhatsApp, calendar and contacts too")
         if command == "mail-sync":
             child.add_argument("--life", type=Path, default=DEFAULT_LIFE, help="Life folder (gmail/accounts)")
         if command == "life-unpack":
@@ -189,7 +190,7 @@ def main():
             print(f"Wrote locked placeholder {args.out}")
             return
         if args.command == "export-box":
-            print(json.dumps(export_box(args.db, args.out)))
+            print(json.dumps(export_box(args.db, args.out, args.with_life)))
             return
         if args.command == "mail-sync":
             for label, outcome in mail_sync(args.life).items():

@@ -64,6 +64,12 @@ class BoxTest(unittest.TestCase):
         self.assertTrue(any(e["kind"] == "brain_conversation" for e in recall(self.box, "plan the harbour audit")["evidence"]))
         self.assertIn("weekly audits", read(self.box, "topics/harbour")["text"])
 
+    def test_with_life_the_box_keeps_everything(self):
+        report = export_box(self.db, self.box, with_life=True)
+        self.assertEqual(report["removed"], 0)
+        self.assertEqual(report["events"], {"brain_conversation": 1, "brain_note": 1, "email": 1, "whatsapp": 2})
+        self.assertIn(b"zebraquokka", self.box.read_bytes().lower())
+
     def test_never_overwrites(self):
         export_box(self.db, self.box)
         with self.assertRaises(ValueError):

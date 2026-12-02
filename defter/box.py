@@ -19,12 +19,14 @@ _PER_EVENT = (("brain_reference", "event_id"), ("passage", "event_id"), ("event_
 _WHOLE = ("person_alias", "person", "person_match", "track", "place", "dream", "dream_eval")
 
 
-def export_box(db: Path, out: Path) -> dict:
-    """Write the memory box of `db` to the new file `out` and report what it holds."""
+def export_box(db: Path, out: Path, with_life: bool = False) -> dict:
+    """Write the memory box of `db` to the new file `out` and report what it holds. With `with_life` the box keeps
+    everything (mail, WhatsApp, calendar, contacts, people too): a fresh compacted copy of the whole database."""
     if out.exists():
         raise ValueError(f"{out} exists; remove it first")
     out.parent.mkdir(parents=True, exist_ok=True)
-    kinds = ",".join("?" * len(BOX_KINDS))
+    keep = tuple(sorted({row[0] for row in _kinds(db)} | set(BOX_KINDS))) if with_life else BOX_KINDS
+    kinds = ",".join("?" * len(keep))
     dropped = f"SELECT id FROM event WHERE kind NOT IN ({kinds})"
     with tempfile.TemporaryDirectory(dir=out.parent) as work_dir:
         work = Path(work_dir) / "work.sqlite"
@@ -33,19 +35,19 @@ def export_box(db: Path, out: Path) -> dict:
             src.backup(copy)
         with closing(sqlite3.connect(work)) as conn:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            removed = conn.execute(f"SELECT count(*) FROM event WHERE kind NOT IN ({kinds})", BOX_KINDS).fetchone()[0]
+            removed = conn.execute(f"SELECT count(*) FROM event WHERE kind NOT IN ({kinds})", keep).fetchone()[0]
             with conn:
                 for table, column in _PER_EVENT:
                     if table in tables:
-                        conn.execute(f"DELETE FROM {table} WHERE {column} IN ({dropped})", BOX_KINDS)
+                        conn.execute(f"DELETE FROM {table} WHERE {column} IN ({dropped})", keep)
                 if "event_link" in tables:
-                    conn.execute(f"DELETE FROM event_link WHERE a IN ({dropped}) OR b IN ({dropped})", BOX_KINDS * 2)
-                conn.execute(f"DELETE FROM event WHERE kind NOT IN ({kinds})", BOX_KINDS)  # triggers clear event_fts
-                for table in _WHOLE:
+                    conn.execute(f"DELETE FROM event_link WHERE a IN ({dropped}) OR b IN ({dropped})", keep * 2)
+                conn.execute(f"DELETE FROM event WHERE kind NOT IN ({kinds})", keep)  # triggers clear event_fts
+                for table in (() if with_life else _WHOLE):
                     if table in tables:
                         conn.execute(f"DELETE FROM {table}")
                 if "brain_change" in tables:
-                    conn.execute(f"DELETE FROM brain_change WHERE kind NOT IN ({kinds})", BOX_KINDS)
+                    conn.execute(f"DELETE FROM brain_change WHERE kind NOT IN ({kinds})", keep)
                 conn.execute("DELETE FROM source WHERE id NOT IN (SELECT DISTINCT source_id FROM event)")
                 if "embedding" in tables:
                     conn.execute("DELETE FROM embedding WHERE hash NOT IN (SELECT hash FROM passage)")
@@ -61,6 +63,11 @@ def export_box(db: Path, out: Path) -> dict:
         vectors = conn.execute("SELECT count(*) FROM embedding").fetchone()[0] if "embedding" in tables else 0
     out.chmod(0o600)
     return {"events": counts, "removed": removed, "vectors": vectors, "bytes": out.stat().st_size}
+
+
+def _kinds(db: Path):
+    with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        return conn.execute("SELECT DISTINCT kind FROM event").fetchall()
 
 
 LOCKED_MESSAGE = ("Memory is locked on this machine: its contents are kept only as an encrypted box until Safa unlocks "
